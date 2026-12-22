@@ -58,7 +58,7 @@ jobs:
             console.log('Subject:', payload.sub);
             console.log('Issuer:', payload.iss);
             console.log('Repository:', payload.repository);
-            console.log('Ref:', payload.ref);[cite: 4]
+            console.log('Ref:', payload.ref);
 
       # Configure AWS Credentials
       - name: Configure AWS Credentials
