@@ -1,8 +1,22 @@
+# Terraform working directory
 .terraform/
+
+# Terraform state files
 *.tfstate
 *.tfstate.*
+
+# Terraform plan files
 *.tfplan
 tfplan
+
+# Variable files
 *.tfvars
+*.tfvars.json
+
+# Credentials
+.env
+
+# Crash logs
 crash.log
-.terraform.tfstate.lock.info
+
+.DS_Store
