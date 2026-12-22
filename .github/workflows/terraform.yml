@@ -8,7 +8,7 @@ on:
 
 permissions:
   contents: read
-  id-toxen: write
+  id-token: write
 
 concurrency:
   group: terraform-project03
