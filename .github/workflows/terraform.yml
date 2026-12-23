@@ -48,6 +48,8 @@ jobs:
 
       # 7. Terraform Plan
       - name: Terraform Plan
+        env:
+         TF_VAR_allowed_ssh_cidr: ${{ vars.ALLOWED_SSH_CIDR }}
         run: terraform plan -out=tfplan
 
       # 8. Upload Terraform Plan
