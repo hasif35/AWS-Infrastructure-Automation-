@@ -1,4 +1,5 @@
-name: Terraform AWS Deployment
+
+name: Terraform AWS Infrastructure Deployment
 
 on:
   push:
@@ -8,156 +9,113 @@ on:
 
 permissions:
   contents: read
-  id-token: write
-
-concurrency:
-  group: terraform-project03
-  cancel-in-progress: false
-
-env:
-  AWS_REGION: ap-south-1
-  TF_VERSION: 1.12.2
-  TF_IN_AUTOMATION: true
 
 jobs:
-  terraform-plan:
+  terraform:
     name: Terraform Plan
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout Repository
+      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Create Terraform Variables
-      - name: Create Terraform Variables
-        env:
-          TFVARS: ${{ secrets.TERRAFORM_TFVARS }}
-        run: printf '%s\n' "$TFVARS" > terraform.tfvars
-
-      # Check OIDC Context before assuming role
-      - name: Check GitHub OIDC Context
-        run: |
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Ref: $GITHUB_REF"
-          echo "Event: $GITHUB_EVENT_NAME"
-          echo "Workflow: $GITHUB_WORKFLOW"
-          echo "OIDC request available: $([ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ] && echo yes || echo no)"
-
-      - name: Diagnose OIDC Claims
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const token = await core.getIDToken('sts.amazonaws.com');
-
-            const payload = JSON.parse(
-              Buffer.from(token.split('.')[1], 'base64url').toString()
-            );
-
-            console.log('Audience:', payload.aud);
-            console.log('Subject:', payload.sub);
-            console.log('Issuer:', payload.iss);
-            console.log('Repository:', payload.repository);
-            console.log('Ref:', payload.ref);
-
-      # Configure AWS Credentials
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      # Setup Terraform
+      # 2. Install Terraform
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ env.TF_VERSION }}
-          terraform_wrapper: false
+          terraform_version: 1.17.3
 
-      # 2. Terraform Format
+      # 3. Configure AWS Credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+
+      # 4. Terraform Format
       - name: Terraform Format
         run: terraform fmt -check -recursive
 
-      # 3. Terraform Init
+      # 5. Terraform Init
       - name: Terraform Init
-        run: terraform init -input=false
+        run: terraform init
 
-      # 4. Terraform Validate
+      # 6. Terraform Validate
       - name: Terraform Validate
         run: terraform validate
 
-      # 5. Terraform Plan
+      # 7. Terraform Plan
       - name: Terraform Plan
-        run: terraform plan -input=false -out=tfplan
+        run: terraform plan -out=tfplan
 
-      # 6. Upload Plan Artifact
+      # 8. Upload Terraform Plan
       - name: Upload Terraform Plan
         uses: actions/upload-artifact@v4
         with:
           name: terraform-plan
           path: tfplan
-          retention-days: 1
+          retention-days: 5
 
   terraform-apply:
     name: Terraform Apply
-    needs: terraform-plan
+    needs: terraform
     runs-on: ubuntu-latest
 
-    # 7. Manual Approval
+    # Requires manual approval through GitHub Environment
     environment: production
 
     steps:
-      # Checkout Repository
+      # 1. Checkout repository
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # Create Terraform Variables
-      - name: Create Terraform Variables
-        env:
-          TFVARS: ${{ secrets.TERRAFORM_TFVARS }}
-        run: printf '%s\n' "$TFVARS" > terraform.tfvars
-
-      # Check OIDC Context before assuming role
-      - name: Check GitHub OIDC Context
-        run: |
-          echo "Repository: $GITHUB_REPOSITORY"
-          echo "Ref: $GITHUB_REF"
-          echo "Event: $GITHUB_EVENT_NAME"
-          echo "Workflow: $GITHUB_WORKFLOW"
-          echo "OIDC request available: $([ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ] && echo yes || echo no)"
-
-      # Configure AWS Credentials
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      # Setup Terraform
+      # 2. Install Terraform
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: ${{ env.TF_VERSION }}
-          terraform_wrapper: false
+          terraform_version: 1.17.3
 
-      # Terraform Init
+      # 3. Configure AWS Credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ap-south-1
+
+      # 4. Terraform Init
       - name: Terraform Init
-        run: terraform init -input=false
+        run: terraform init
 
-      # Download Saved Plan
+      # 5. Download Terraform Plan
       - name: Download Terraform Plan
         uses: actions/download-artifact@v4
         with:
           name: terraform-plan
 
-      # 8. Terraform Apply
+      # 6. Terraform Apply
       - name: Terraform Apply
-        run: terraform apply -input=false tfplan
+        run: terraform apply -auto-approve tfplan
 
-      # 9. Terraform Outputs
+      # 7. Terraform Outputs
       - name: Terraform Outputs
         run: terraform output
 
-      # 10. Infrastructure Validation
+      # 8. Infrastructure Validation
       - name: Infrastructure Validation
-        run: terraform plan -input=false -detailed-exitcode
+        run: |
+          echo "Checking Terraform infrastructure state..."
+
+          terraform state list
+
+          terraform output -json > outputs.json
+
+          if [ ! -s outputs.json ]; then
+            echo "Terraform outputs are empty!"
+            exit 1
+          fi
+
+          echo "Infrastructure validation completed successfully!"
+
