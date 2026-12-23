@@ -24,7 +24,8 @@ resource "random_id" "bucket" {
 
 # S3 Bucket
 resource "aws_s3_bucket" "project" {
-  bucket = "terraform-project03-${var.environment}-${random_id.bucket.hex}"
+  bucket        = "terraform-project03-${var.environment}-${random_id.bucket.hex}"
+  force_destroy = true
 
   tags = {
     Name = "${var.environment}-project03-s3"
